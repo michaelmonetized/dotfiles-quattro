@@ -41,9 +41,8 @@ RG_PREVIEW_WINDOW_CONFIG='right:border-left:50%:+{2}+3/3:~3'
 RG_PREVIEW_STR=(--preview "$RG_PREVIEW_CMD" --preview-window "$RG_PREVIEW_WINDOW_CONFIG")
 
 RG_QUERY_PARSING="\$(echo {q} | sed 's/ /.*/g')"
-RG_QUERY="$(echo $QUERY | sed 's/ /.*/g')"
+RG_QUERY="${QUERY// /.*}"
 
-RG_PREFIX_STR=$(array_join "${RG_PREFIX+"${RG_PREFIX[@]}"}")
 RG_PREFIX_STR="${RG_PREFIX+"${RG_PREFIX[@]}"}"
 RG_FZF_CMD="${RG_PREFIX+"${RG_PREFIX[@]}"} '$QUERY' ."
 
