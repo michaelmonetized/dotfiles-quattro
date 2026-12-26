@@ -1,14 +1,31 @@
-eval "$(fzf --zsh)"
-eval "$(zoxide init --cmd cd zsh)"
+_zsh_cached_init() {
+  local name="$1" bin="$2"
+  shift 2
+  local bin_path="${commands[$bin]}"
+  [[ -n "$bin_path" ]] || return 0
+  local cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/zsh-init"
+  local cache_file="$cache_dir/${name}.zsh"
+  if [[ ! -s "$cache_file" || "$bin_path" -nt "$cache_file" ]]; then
+    mkdir -p "$cache_dir"
+    "$bin_path" "$@" >| "${cache_file}.tmp" && mv -f "${cache_file}.tmp" "$cache_file"
+  fi
+  source "$cache_file"
+}
 
-if command -v thefuck >/dev/null 2>&1; then
-  eval "$(thefuck --alias)"
-  eval "$(thefuck --alias fk)"
+_zsh_cached_init fzf fzf --zsh
+_zsh_cached_init zoxide zoxide init --cmd cd zsh
+
+if (( $+commands[thefuck] )); then
+  _load_thefuck() {
+    unfunction fuck fk _load_thefuck 2>/dev/null
+    eval "$(thefuck --alias)"
+    eval "$(thefuck --alias fk)"
+  }
+  fuck() { _load_thefuck && fuck "$@"; }
+  fk() { _load_thefuck && fk "$@"; }
 fi
 
-if command -v atuin >/dev/null 2>&1; then
-  eval "$(atuin init zsh)"
-fi
+_zsh_cached_init atuin atuin init zsh
 
 zcd() {
   if [ "$#" -eq 0 ]; then
