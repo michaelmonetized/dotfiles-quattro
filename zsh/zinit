@@ -23,8 +23,17 @@ zinit snippet OMZP::git
 zinit snippet OMZP::sudo
 zinit snippet OMZP::command-not-found
 
-# Load completions
-autoload -Uz compinit && compinit
+# Load completions (reuse .zcompdump when fresh < 24h)
+autoload -Uz compinit
+() {
+  setopt local_options extended_glob
+  local dump="${ZDOTDIR:-$HOME}/.zcompdump"
+  if [[ ! -f "$dump" || -n "$dump"(#qN.mh+24) ]]; then
+    compinit -d "$dump"
+  else
+    compinit -C -d "$dump"
+  fi
+}
 
 zinit cdreplay -q
 
