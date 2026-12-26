@@ -51,7 +51,7 @@ run_segment() {
 	tmux_path=$(tp_get_tmux_cwd)
 	cd "$tmux_path" || return
 
-	if [ "$vcs_type" = "git" ] && git rev-parse --git-dir >/dev/null 2>&1; then
+	if [ "$vcs_type" = "git" ] && { [ -e "${vcs_rootpath}/.git" ] || git rev-parse --git-dir >/dev/null 2>&1; }; then
 		branch=$(__parse_git_branch "$vcs_rootpath")
 	elif [ "$vcs_type" = "hg" ] && hg root >/dev/null 2>&1; then
 		branch=$(__parse_hg_branch "$vcs_rootpath")
@@ -68,7 +68,23 @@ run_segment() {
 }
 
 __is_github_origin() {
-	local remote_url
+	local git_dir="$1"
+	local remote_url line in_origin=0
+	if [ -n "$git_dir" ] && [ -r "${git_dir}/config" ]; then
+		while IFS= read -r line; do
+			case "$line" in
+				'[remote "origin"]') in_origin=1 ;;
+				'['*) in_origin=0 ;;
+				*url*=*)
+					if [ "$in_origin" -eq 1 ]; then
+						[[ "$line" == *"github.com"* ]] && return 0
+						return 1
+					fi
+					;;
+			esac
+		done < "${git_dir}/config"
+		return 1
+	fi
 	remote_url=$(git config --get remote.origin.url 2>/dev/null)
 	if [[ "$remote_url" =~ "github.com" ]]; then
 		return 0
@@ -78,21 +94,56 @@ __is_github_origin() {
 
 # Show git branch.
 __parse_git_branch() {
-	local branch
+	local rootpath="$1"
+	local git_dir=""
+	local head=""
+	local branch=""
 	local icon
 
-	# Quit if this is not a Git repo.
-	if ! git rev-parse --git-dir >/dev/null 2>&1; then
-		return
+	if [ -n "$rootpath" ] && [ -d "${rootpath}/.git" ]; then
+		git_dir="${rootpath}/.git"
+	elif [ -n "$rootpath" ] && [ -f "${rootpath}/.git" ]; then
+		IFS= read -r head < "${rootpath}/.git"
+		if [[ "$head" == "gitdir: "* ]]; then
+			git_dir="${head#gitdir: }"
+			[[ "$git_dir" != /* ]] && git_dir="${rootpath}/${git_dir}"
+		fi
 	fi
 
-	if __is_github_origin; then
+	if [ -z "$git_dir" ]; then
+		# Fallback if rootpath was not provided or non-standard.
+		if ! git_dir=$(git rev-parse --git-dir 2>/dev/null); then
+			return
+		fi
+	fi
+
+	local config_dir="$git_dir"
+	if [ -f "${git_dir}/commondir" ]; then
+		local common
+		IFS= read -r common < "${git_dir}/commondir"
+		if [[ "$common" == /* ]]; then
+			config_dir="$common"
+		else
+			config_dir="${git_dir}/${common}"
+		fi
+	fi
+
+	if __is_github_origin "$config_dir"; then
 		icon=""
 	else
 		icon=""
 	fi
 
-	if ! branch=$(git symbolic-ref HEAD 2>/dev/null); then
+	if [ -r "${git_dir}/HEAD" ]; then
+		IFS= read -r head < "${git_dir}/HEAD"
+		if [[ "$head" == "ref: refs/heads/"* ]]; then
+			branch="${head#ref: refs/heads/}"
+		elif [[ "$head" == "ref: "* ]]; then
+			branch="${head#ref: }"
+		elif [ -n "$head" ]; then
+			branch=":${head:0:7}"
+		fi
+	elif ! branch=$(git symbolic-ref HEAD 2>/dev/null); then
 		# attempt to get short-sha-name
 		if ! branch=":$(git rev-parse --short HEAD 2>/dev/null)"; then
 			branch=""
